@@ -20,6 +20,35 @@ winget install Gyan.FFmpeg               # Windows，裝完需重開終端機讓
 
 ## 快速開始
 
+### 互動選單(推薦)
+
+```powershell
+python tts_menu.py
+```
+
+啟動後以「數字」操作的選單,設定會保留到離開,合成結果只存到 `output/`(不自動播放):
+
+```
+========= Edge TTS 台灣語音 =========
+  語音 : 曉臻(女)    語速 : +0%    音調 : +0Hz
+  音量 : +0%(百分比模式)
+-------------------------------------
+  1. 輸入文字 → 合成並存檔
+  2. 選擇語音
+  3. 設定音量
+  4. 設定語速
+  5. 設定音調
+  6. 切換音量機制(百分比 ⇄ dB)
+  0. 離開
+=====================================
+```
+
+- 未指定檔名時自動取 `output/tts_NNN.mp3` 的下一個未用編號
+- 切到 dB 模式需 ffmpeg(見下方〈音量控制 ②〉)
+- 啟動時會自動切換主控台為 UTF-8,中文一般不會亂碼
+
+### 跑示範 demo
+
 ```powershell
 python tts_core.py
 ```
@@ -69,7 +98,7 @@ asyncio.run(text_to_speech_db("你好", "out.mp3", gain_db=-6.0))  # 約一半�
 | 函式 | 說明 |
 |------|------|
 | `text_to_speech(text, output_path, voice, volume, rate, pitch)` | 原生參數合成（音量百分比、語速、音調） |
-| `text_to_speech_db(text, output_path, voice, gain_db)` | dB 精準音量控制（需 ffmpeg） |
+| `text_to_speech_db(text, output_path, voice, gain_db, rate, pitch)` | dB 精準音量控制（需 ffmpeg） |
 | `text_input(text, volume_ratio)` | 最簡範例：文字 + 振幅比例 → mp3 |
 | `ratio_to_volume_str(ratio)` | 振幅比例轉 edge-tts 百分比字串 |
 
@@ -95,7 +124,7 @@ edge-tts --list-voices
 
 | 問題 | 處理 |
 |------|------|
-| 主控台中文亂碼 | 顯示問題而非錯誤；以 `chcp 65001` 或設環境變數 `PYTHONUTF8=1` 後再執行 |
+| 主控台中文亂碼 | 顯示問題而非錯誤；`tts_menu.py` 已自動切 UTF-8,通常不需處理;直接跑 `tts_core.py` 若亂碼,以 `chcp 65001` 或設環境變數 `PYTHONUTF8=1` 後再執行 |
 | `NoAudioReceived` | 文字為空或全是符號，服務未回傳音訊 |
 | dB 模式報找不到 ffmpeg | 確認 ffmpeg 已安裝並在 PATH（`ffmpeg -version` 可驗證） |
 | 合成失敗 / 逾時 | 多半是無外網或語音型號打錯 |
