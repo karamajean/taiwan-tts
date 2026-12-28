@@ -6,7 +6,7 @@
 
 - Python 3.10+
 - 外網連線（edge-tts 走 WebSocket 連微軟服務）
-- ffmpeg（**僅 dB 音量控制需要**）
+- ffmpeg（**輸出 wav 需要**；edge-tts 只回傳 mp3，需經 ffmpeg 轉檔）
 
 ## 安裝
 
@@ -14,7 +14,7 @@
 # Python 套件
 pip install -r requirements.txt          # edge-tts, pydub
 
-# ffmpeg（僅機制 ② dB 控制需要）
+# ffmpeg（輸出 wav 需要）
 winget install Gyan.FFmpeg               # Windows，裝完需重開終端機讓 PATH 生效
 ```
 
@@ -43,8 +43,7 @@ python tts_menu.py
 =====================================
 ```
 
-- 未指定檔名時自動取 `output/tts_NNN.mp3` 的下一個未用編號
-- 切到 dB 模式需 ffmpeg(見下方〈音量控制 ②〉)
+- 未指定檔名時自動取 `output/tts_NNN.wav` 的下一個未用編號
 - 啟動時會自動切換主控台為 UTF-8,中文一般不會亂碼
 
 ### 跑示範 demo
@@ -57,14 +56,14 @@ python tts_core.py
 
 | 檔案 | 機制 | 說明 |
 |------|------|------|
-| `normal.mp3` | 原生 | `+0%` 原音量 |
-| `louder.mp3` | 原生 | `volume="+50%"` 放大 |
-| `quiet.mp3` | dB | `gain_db=-6.0`（振幅 ×0.50） |
-| `text_input.mp3` | 範例 | `text_input(..., volume_ratio=0.7)` |
+| `normal.wav` | 原生 | `+0%` 原音量 |
+| `louder.wav` | 原生 | `volume="+50%"` 放大 |
+| `quiet.wav` | dB | `gain_db=-6.0`（振幅 ×0.50） |
+| `text_input.wav` | 範例 | `text_input(..., volume_ratio=0.7)` |
 
 ## 音量控制
 
-### ① 原生百分比（不需 ffmpeg，推薦）
+### ① 原生百分比（推薦）
 
 走 edge-tts 的 SSML `volume` 參數，在合成階段直接調整：
 
@@ -72,15 +71,15 @@ python tts_core.py
 import asyncio
 from tts_core import text_to_speech, ratio_to_volume_str
 
-asyncio.run(text_to_speech("你好", "out.mp3", volume="+50%"))   # 放大 50%
-asyncio.run(text_to_speech("你好", "out.mp3", volume="-30%"))   # 縮小 30%
+asyncio.run(text_to_speech("你好", "out.wav", volume="+50%"))   # 放大 50%
+asyncio.run(text_to_speech("你好", "out.wav", volume="-30%"))   # 縮小 30%
 
 # 習慣用振幅比例時，可換算成百分比字串
 ratio_to_volume_str(1.5)   # -> '+50%'
 ratio_to_volume_str(0.5)   # -> '-50%'
 ```
 
-### ② 分貝（dB）精準控制（需 ffmpeg）
+### ② 分貝（dB）精準控制
 
 先以原音量合成，再用 pydub 套增益，可精確到分貝：
 
@@ -88,7 +87,7 @@ ratio_to_volume_str(0.5)   # -> '-50%'
 import asyncio
 from tts_core import text_to_speech_db
 
-asyncio.run(text_to_speech_db("你好", "out.mp3", gain_db=-6.0))  # 約一半音量
+asyncio.run(text_to_speech_db("你好", "out.wav", gain_db=-6.0))  # 約一半音量
 ```
 
 換算關係：`振幅倍率 = 10 ** (gain_db / 20)`，例如 `+6 dB ≈ ×2`、`-6 dB ≈ ×0.5`。
@@ -98,8 +97,8 @@ asyncio.run(text_to_speech_db("你好", "out.mp3", gain_db=-6.0))  # 約一半�
 | 函式 | 說明 |
 |------|------|
 | `text_to_speech(text, output_path, voice, volume, rate, pitch)` | 原生參數合成（音量百分比、語速、音調） |
-| `text_to_speech_db(text, output_path, voice, gain_db, rate, pitch)` | dB 精準音量控制（需 ffmpeg） |
-| `text_input(text, volume_ratio)` | 最簡範例：文字 + 振幅比例 → mp3 |
+| `text_to_speech_db(text, output_path, voice, gain_db, rate, pitch)` | dB 精準音量控制 |
+| `text_input(text, volume_ratio)` | 最簡範例：文字 + 振幅比例 → wav |
 | `ratio_to_volume_str(ratio)` | 振幅比例轉 edge-tts 百分比字串 |
 
 所有合成函式皆為 `async`，請以 `await` 或 `asyncio.run(...)` 呼叫。
@@ -126,5 +125,5 @@ edge-tts --list-voices
 |------|------|
 | 主控台中文亂碼 | 顯示問題而非錯誤；`tts_menu.py` 已自動切 UTF-8,通常不需處理;直接跑 `tts_core.py` 若亂碼,以 `chcp 65001` 或設環境變數 `PYTHONUTF8=1` 後再執行 |
 | `NoAudioReceived` | 文字為空或全是符號，服務未回傳音訊 |
-| dB 模式報找不到 ffmpeg | 確認 ffmpeg 已安裝並在 PATH（`ffmpeg -version` 可驗證） |
+| 報找不到 ffmpeg | 確認 ffmpeg 已安裝並在 PATH（`ffmpeg -version` 可驗證） |
 | 合成失敗 / 逾時 | 多半是無外網或語音型號打錯 |

@@ -9,14 +9,14 @@ tts_core.py
 
 提供兩種音量控制機制:
   1. 原生百分比控制:走 edge-tts 的 SSML `volume` 參數,在合成階段調整,
-     不需要 ffmpeg,速度快,缺點是只能用相對百分比。
+     速度快,缺點是只能用相對百分比。
   2. 分貝(dB)精準控制:先合成,再用 pydub 套用增益,可用 dB / 振幅比例
-     精確調整,但需要系統有 ffmpeg。
+     精確調整。
 
 需安裝:
   pip install -r requirements.txt          # edge-tts, pydub
-系統依賴(僅 dB 控制需要):
-  ffmpeg 需在 PATH 中(Windows 可用 winget install Gyan.FFmpeg)
+系統依賴:
+  輸出為 wav,需 ffmpeg 在 PATH 中(Windows 可用 winget install Gyan.FFmpeg)
 """
 
 import asyncio
@@ -63,7 +63,7 @@ def ratio_to_volume_str(ratio: float) -> str:
 
 
 # ──────────────────────────────────────────────────────────────────────────
-# 機制一:原生百分比音量控制(不需 ffmpeg)
+# 機制一:原生百分比音量控制
 # ──────────────────────────────────────────────────────────────────────────
 
 async def text_to_speech(
@@ -75,10 +75,13 @@ async def text_to_speech(
     pitch: str = "+0Hz",
 ) -> Path:
     """
-    用 edge-tts 原生參數合成語音並存檔(mp3)。
+    用 edge-tts 原生參數合成語音並存檔。
+
+    副檔名為 .wav 時會先合成 mp3 再轉成 wav(需 pydub + ffmpeg);
+    其他副檔名直接寫出 edge-tts 回傳的 mp3。
 
     :param text:        要轉換的文字。
-    :param output_path: 輸出檔路徑(.mp3)。
+    :param output_path: 輸出檔路徑(.wav / .mp3)。
     :param voice:       語音型號,預設台灣女聲 HsiaoChen。
     :param volume:      音量,相對百分比字串,如 '+50%' / '-30%'。
     :param rate:        語速,如 '+10%' / '-10%'。
@@ -93,6 +96,17 @@ async def text_to_speech(
 
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # edge-tts 服務只回傳 mp3;要輸出 wav 時先合成到暫存 mp3 再轉檔
+    if output_path.suffix.lower() == ".wav":
+        tmp_path = output_path.with_name(output_path.stem + "_raw.mp3")
+        try:
+            await text_to_speech(text, tmp_path, voice=voice, volume=volume, rate=rate, pitch=pitch)
+            _convert_audio(tmp_path, output_path)
+        finally:
+            if tmp_path.exists():
+                tmp_path.unlink()
+        return output_path
 
     try:
         # Communicate 會用 WebSocket 串流向 Edge 服務取得音訊
@@ -118,6 +132,29 @@ async def text_to_speech(
     return output_path
 
 
+def _convert_audio(src: Path, dst: Path, gain_db: float = 0.0) -> None:
+    """
+    用 pydub 讀入 mp3、套用增益後,依 dst 副檔名(wav / mp3)輸出。
+
+    :raises RuntimeError: 缺少 pydub 或 ffmpeg 時。
+    """
+    try:
+        from pydub import AudioSegment
+    except ImportError as exc:
+        raise RuntimeError("輸出 wav / dB 控制需要 pydub,請先 pip install pydub") from exc
+
+    try:
+        audio = AudioSegment.from_file(src, format="mp3")
+        if gain_db:
+            audio = audio + gain_db  # pydub 的 +/- 運算子單位就是 dB
+        audio.export(dst, format=dst.suffix.lstrip(".").lower() or "wav")
+    except FileNotFoundError as exc:
+        # pydub 找不到 ffmpeg 時會丟這個
+        raise RuntimeError(
+            "找不到 ffmpeg,輸出 wav / dB 音量控制需要 ffmpeg 並加入 PATH"
+        ) from exc
+
+
 # ──────────────────────────────────────────────────────────────────────────
 # 機制二:分貝(dB)精準音量控制(需 ffmpeg + pydub)
 # ──────────────────────────────────────────────────────────────────────────
@@ -138,7 +175,7 @@ async def text_to_speech_db(
       -6 dB  ≈ 振幅 ×0.5 (約一半大聲)
 
     :param text:        要轉換的文字。
-    :param output_path: 輸出檔路徑(.mp3)。
+    :param output_path: 輸出檔路徑(.wav / .mp3,依副檔名決定格式)。
     :param voice:       語音型號。
     :param gain_db:     增益分貝,正數放大、負數縮小,0 為不變。
     :param rate:        語速,如 '+10%' / '-10%'(合成階段套用)。
@@ -146,28 +183,15 @@ async def text_to_speech_db(
     :return: 實際寫出的檔案路徑。
     :raises RuntimeError: 缺少 ffmpeg 或 pydub 時。
     """
-    try:
-        from pydub import AudioSegment
-    except ImportError as exc:
-        raise RuntimeError("dB 控制需要 pydub,請先 pip install pydub") from exc
-
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # 1) 先以原音量合成到暫存檔(語速 / 音調在此階段一併套用)
+    # 1) 先以原音量合成到暫存 mp3(語速 / 音調在此階段一併套用)
     tmp_path = output_path.with_name(output_path.stem + "_raw.mp3")
-    await text_to_speech(text, tmp_path, voice=voice, volume="+0%", rate=rate, pitch=pitch)
-
-    # 2) 載入後套用 dB 增益(pydub 的 +/- 運算子單位就是 dB)
     try:
-        audio = AudioSegment.from_file(tmp_path, format="mp3")
-        audio = audio + gain_db  # 直接加減 dB
-        audio.export(output_path, format="mp3")
-    except FileNotFoundError as exc:
-        # pydub 找不到 ffmpeg 時會丟這個
-        raise RuntimeError(
-            "找不到 ffmpeg,dB 音量控制需要 ffmpeg 並加入 PATH"
-        ) from exc
+        await text_to_speech(text, tmp_path, voice=voice, volume="+0%", rate=rate, pitch=pitch)
+        # 2) 載入後套用 dB 增益,並依輸出副檔名轉檔
+        _convert_audio(tmp_path, output_path, gain_db=gain_db)
     finally:
         # 清掉暫存檔
         if tmp_path.exists():
@@ -184,14 +208,14 @@ async def text_to_speech_db(
 
 async def text_input(text: str, volume_ratio: float = 1.0) -> Path:
     """
-    最簡範例:輸入文字 + 振幅比例,輸出一個 mp3。
+    最簡範例:輸入文字 + 振幅比例,輸出一個 wav。
 
     :param text:         要唸的文字。
     :param volume_ratio: 振幅比例(1.0 原音量、1.5 放大、0.5 縮小)。
     :return: 輸出檔路徑。
     """
     volume_str = ratio_to_volume_str(volume_ratio)
-    out = OUTPUT_DIR / "text_input.mp3"
+    out = OUTPUT_DIR / "text_input.wav"
     print(f"合成中:voice={VOICE} volume={volume_str}")
     path = await text_to_speech(text, out, volume=volume_str)
     print(f"完成 -> {path}")
@@ -203,16 +227,16 @@ async def main() -> None:
     sample = "你好,這是台灣女生的語音測試,現在正在示範音量控制。"
 
     # (1) 原音量
-    await text_to_speech(sample, OUTPUT_DIR / "normal.mp3", volume="+0%")
-    print("normal.mp3  原音量")
+    await text_to_speech(sample, OUTPUT_DIR / "normal.wav", volume="+0%")
+    print("normal.wav  原音量")
 
     # (2) 原生百分比放大 50%
-    await text_to_speech(sample, OUTPUT_DIR / "louder.mp3", volume="+50%")
-    print("louder.mp3  +50% 百分比放大")
+    await text_to_speech(sample, OUTPUT_DIR / "louder.wav", volume="+50%")
+    print("louder.wav  +50% 百分比放大")
 
     # (3) dB 精準控制:-6 dB(約一半音量)
-    await text_to_speech_db(sample, OUTPUT_DIR / "quiet.mp3", gain_db=-6.0)
-    print("quiet.mp3   -6 dB 精準縮小")
+    await text_to_speech_db(sample, OUTPUT_DIR / "quiet.wav", gain_db=-6.0)
+    print("quiet.wav   -6 dB 精準縮小")
 
     # (4) text_input 範例:用振幅比例 0.7
     await text_input("這是 text_input 範例,音量設為原本的七成。", volume_ratio=0.7)

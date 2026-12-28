@@ -12,7 +12,7 @@ tts_menu.py
 
 依賴與 tts_core.py 相同:
     edge-tts          (必要)
-    pydub + ffmpeg    (僅「dB 精準音量」模式需要)
+    pydub + ffmpeg    (輸出 wav 與「dB 精準音量」皆需要)
 """
 
 import asyncio
@@ -95,14 +95,14 @@ def norm_db(s: str, current: float) -> float:
 
 
 # ──────────────────────────────────────────────────────────────────────────
-# 輸出檔名:預設取 output/tts_NNN.mp3 的下一個未用編號
+# 輸出檔名:預設取 output/tts_NNN.wav 的下一個未用編號
 # ──────────────────────────────────────────────────────────────────────────
 
 def next_default_path() -> Path:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     i = 1
     while True:
-        p = OUTPUT_DIR / f"tts_{i:03d}.mp3"
+        p = OUTPUT_DIR / f"tts_{i:03d}.wav"
         if not p.exists():
             return p
         i += 1
@@ -136,7 +136,7 @@ async def synthesize(settings: dict, text: str, out: Path) -> Path:
 
 def show_menu(settings: dict) -> None:
     if settings["volume_mode"] == "db":
-        vol = f"{settings['gain_db']:+.1f} dB(精準模式,需 ffmpeg)"
+        vol = f"{settings['gain_db']:+.1f} dB(精準模式)"
     else:
         vol = f"{settings['volume']}(百分比模式)"
 
@@ -214,10 +214,10 @@ def set_pitch(settings: dict) -> None:
 def toggle_mode(settings: dict) -> None:
     if settings["volume_mode"] == "percent":
         settings["volume_mode"] = "db"
-        print("\n已切換為 dB 精準模式(需 ffmpeg)。音量改用『增益 dB』設定。")
+        print("\n已切換為 dB 精準模式。音量改用『增益 dB』設定。")
     else:
         settings["volume_mode"] = "percent"
-        print("\n已切換為百分比模式(不需 ffmpeg)。音量改用『百分比』設定。")
+        print("\n已切換為百分比模式。音量改用『百分比』設定。")
 
 
 def do_synth(settings: dict) -> None:
@@ -231,8 +231,8 @@ def do_synth(settings: dict) -> None:
     if name == "":
         out = default
     else:
-        if not name.lower().endswith(".mp3"):
-            name += ".mp3"
+        if not name.lower().endswith(".wav"):
+            name += ".wav"
         out = OUTPUT_DIR / name
 
     print(f"合成中...(語音 {voice_label(settings['voice'])})")
