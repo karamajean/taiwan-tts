@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>台灣語音合成</title>
+<meta name="description" content="Edge TTS 台灣語音工具：輸入文字，合成 mp3 或 wav 語音檔。">
+<script>
+// 在畫面出現前套用上次選的配色;沒選過就跟隨系統
+{
+  let saved;
+  try { saved = localStorage.getItem('theme'); } catch {}
+  document.documentElement.dataset.theme = saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+}
+</script>
+<style>
+:root{color-scheme:light;
+  --page:light-dark(#e9e6e6,#100f0f);
+  --bg:light-dark(#fff,#1d1b1b);--ink:light-dark(#161414,#f1eeee);--dim:light-dark(#5b5555,#b3abab);
+  --line:light-dark(#d9d4d4,#3a3535);--soft:light-dark(#f4f1f1,#2c2828);
+  --red:#c4122d;--mark:light-dark(#c4122d,#ff7d8c)}
+*{box-sizing:border-box;min-width:0}
+:root[data-theme=dark]{color-scheme:dark}
+[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--ink);overflow-x:clip;
+  font:15px/1.5 "Microsoft JhengHei","PingFang TC","Noto Sans TC",system-ui,sans-serif}
+a{color:var(--mark)}
+:focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+.band{padding:16px clamp(12px,2.5vw,32px) 20px}
+.in{max-width:960px;margin:auto}
+h1,h2{line-height:1.2;margin:0}
+h1{font-size:26px}
+h2{font-size:clamp(25px,3vw,34px);margin-bottom:14px}
+p{max-width:44em;margin:0 0 14px}
+li{margin-bottom:6px}
+code{font-family:Consolas,"Cascadia Mono",Menlo,"Microsoft JhengHei",monospace}
+code{background:var(--soft);padding:1px 5px;border-radius:3px;font-size:.93em;overflow-wrap:anywhere}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.top .reset{margin:0;background:var(--bg)}.top .reset:hover{background:var(--soft)}
+.offline{background:#fff;color:#161414;border-radius:6px;padding:14px 18px;margin-bottom:16px}
+.offline p{margin:0;max-width:none}.offline code{background:#f4f1f1}.offline a{color:#a50e25}
+.gui{background:var(--bg);color:var(--ink);border-radius:10px;padding:18px 20px;
+  display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px 28px}
+.gui label,.gui legend{font-weight:700}
+.write{display:flex;flex-direction:column;gap:6px}
+textarea,input[type=text]{width:100%;font-family:inherit;font-size:16px;line-height:1.5;color:inherit;background:var(--bg);
+  border:1px solid var(--dim);border-radius:6px;padding:7px 10px}
+textarea{flex:1;min-height:110px;resize:vertical;margin-bottom:6px}
+.go{margin-top:6px;min-height:44px;border:0;border-radius:6px;background:var(--red);color:#fff;font-family:inherit;font-size:16px;font-weight:700;cursor:pointer}
+.go:hover{background:#a50e25}.go:disabled{background:#6d6666;cursor:default}
+.msg{margin:0;min-height:1.7em}.msg.bad{color:var(--mark);font-weight:700}
+fieldset{border:0;padding:0;margin:0 0 12px}legend{padding:0;margin-bottom:4px}
+.seg{display:flex}
+.seg label{flex:1;font-weight:400;position:relative}
+.seg input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.seg span{display:grid;place-items:center;min-height:36px;border:1px solid var(--dim);margin-left:-1px}
+.seg label:first-child span{border-radius:6px 0 0 6px;margin-left:0}.seg label:last-child span{border-radius:0 6px 6px 0}
+.seg :checked+span{background:var(--ink);color:var(--bg);font-weight:700}
+.seg :focus-visible+span{outline:3px solid var(--mark);outline-offset:2px}
+.sl{display:grid;grid-template-columns:3em minmax(0,1fr) 5em;gap:10px;align-items:center;min-height:36px}
+.sl input{width:100%;height:36px;margin:0;accent-color:var(--mark)}
+.sl output{text-align:right;font-variant-numeric:tabular-nums}
+.hint{color:var(--mark);margin:8px 0 0}
+.reset{margin-top:6px;min-height:36px;padding:0 14px;border:1px solid var(--dim);border-radius:6px;background:none;color:inherit;font:inherit;cursor:pointer}
+.reset:hover{background:var(--soft)}
+.results{grid-column:1/-1;border-top:3px solid var(--ink);padding-top:10px}
+.rh{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px}.results h2{font-size:17px;margin:0}.rh .reset{margin:0}.results ul{list-style:none;margin:0;padding:0}
+.results li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:6px 18px;align-items:center;padding:5px 0;margin:0;border-bottom:1px solid var(--line)}
+.results span{overflow-wrap:anywhere}.results audio{width:100%;height:36px}
+@media(max-width:680px){.gui{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){
+  .results li{grid-template-columns:minmax(0,1fr) auto}.results audio{grid-column:1/-1;grid-row:2}
+}
+</style>
+</head>
+<body>
+
+<header class="band hero"><div class="in">
+  <div class="top"><h1>台灣語音合成</h1><button type="button" class="reset" id="theme"></button></div>
+  <div class="offline" id="offline" hidden>
+    <p><strong>這個瀏覽器只能看說明，還不能合成。</strong>請執行 <code>TaiwanTTS.exe</code>，或改用 Microsoft Edge 開啟這個檔案。</p>
+  </div>
+  <form class="gui" id="gui">
+    <div class="write">
+      <label for="text">要唸的文字</label>
+      <textarea id="text" rows="8" required placeholder="在這裡輸入文字">你好,歡迎使用台灣語音。</textarea>
+      <label for="name" id="name-label">檔名（可留空，自動編號）</label>
+      <input id="name" type="text" placeholder="tts_001" autocomplete="off">
+      <button class="go" id="go">合成並存檔</button>
+      <p class="msg" id="msg" role="status"></p>
+    </div>
+    <div class="set">
+      <fieldset><legend>語音</legend><div class="seg">
+        <label><input type="radio" name="voice" value="zh-TW-HsiaoChenNeural" checked><span>曉臻（女）</span></label>
+        <label><input type="radio" name="voice" value="zh-TW-HsiaoYuNeural"><span>曉雨（女）</span></label>
+        <label><input type="radio" name="voice" value="zh-TW-YunJheNeural"><span>雲哲（男）</span></label>
+      </div></fieldset>
+      <fieldset><legend>檔案格式</legend><div class="seg">
+        <label><input type="radio" name="format" value="mp3" checked><span>.mp3</span></label>
+        <label><input type="radio" name="format" value="wav"><span>.wav</span></label>
+      </div></fieldset>
+      <fieldset><legend>音量單位</legend><div class="seg">
+        <label><input type="radio" name="mode" value="percent" checked><span>百分比</span></label>
+        <label><input type="radio" name="mode" value="db"><span>dB</span></label>
+      </div></fieldset>
+      <div class="sl" id="row-volume"><label for="volume">音量</label><input type="range" id="volume" min="-90" max="50" value="0"><output for="volume"></output></div>
+      <div class="sl" id="row-gain_db" hidden><label for="gain_db">音量</label><input type="range" id="gain_db" min="-20" max="3" step="0.5" value="0"><output for="gain_db"></output></div>
+      <div class="sl"><label for="rate">語速</label><input type="range" id="rate" min="-50" max="100" value="0"><output for="rate"></output></div>
+      <div class="sl"><label for="pitch">音調</label><input type="range" id="pitch" min="-50" max="50" value="0"><output for="pitch"></output></div>
+      <p class="hint" id="hint" hidden>雲哲目前不穩定，服務可能不回傳音訊。失敗時請稍後再試，或換一個語音。</p>
+      <button type="button" class="reset" id="reset">全部歸零</button>
+    </div>
+    <section class="results" id="results" aria-label="合成結果" hidden><div class="rh"><h2>合成結果</h2><button type="button" class="reset" id="folder" hidden>開啟資料夾</button></div><ul id="list"></ul></section>
+  </form>
+</div></header>
+
+<script>
+/*
+ * 直接合成(TaiwanTTS.exe 與用 Microsoft Edge 開啟本機檔案時使用)
+ * 連線格式與驗證碼演算法移植自 edge-tts 7.4.3 (https://github.com/rany2/edge-tts),授權為 LGPLv3。
+ * 服務改版而失效時,請對照新版 edge-tts 的 constants.py 與 drm.py 更新。
+ */
+const edgeTTS = (() => {
+  const TOKEN = '6A5AA1D4EAFF4E9FB37E23D68491D6F4', VERSION = '2-143.0.3650.75';
+  const URL_BASE = 'wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=6A5AA1D4EAFF4E9FB37E23D68491D6F4';
+  const hex = s => Uint32Array.from(s.match(/.{8}/g), x => parseInt(x, 16));
+  const K = hex('428a2f9871374491b5c0fbcfe9b5dba53956c25b59f111f1923f82a4ab1c5ed5d807aa9812835b01243185be550c7dc372be5d7480deb1fe9bdc06a7c19bf174e49b69c1efbe47860fc19dc6240ca1cc2de92c6f4a7484aa5cb0a9dc76f988da983e5152a831c66db00327c8bf597fc7c6e00bf3d5a7914706ca63511429296727b70a852e1b21384d2c6dfc53380d13650a7354766a0abb81c2c92e92722c85a2bfe8a1a81a664bc24b8b70c76c51a3d192e819d6990624f40e3585106aa07019a4c1161e376c082748774c34b0bcb5391c0cb34ed8aa4a5b9cca4f682e6ff3748f82ee78a5636f84c878148cc7020890befffaa4506cebbef9a3f7c67178f2');
+  const INIT = hex('6a09e667bb67ae853c6ef372a54ff53a510e527f9b05688c1f83d9ab5be0cd19');
+  const MID = hex('fd9fbea291243ce7be499094cd2e1e0a6c006f4904bd35abfeb0a7e403effbd2');
+  const SCHED = hex('eb24bf9e1558691fa0c09ee20cfa32baa622ee8cd1dd9491c0dd25a0f9e70ab6f0c315737058ce4e7188e60600e5ab33d258b06072766564');
+  const COEF = hex('e82e91b1b32700d044de24c688dff51d3beb65bc29514038c89c5933b328cbdf8d1ec211d405b4d5314ef5d526e55f3ce92491b1607801c6f0a5b9d582b2c1fb06064cf3fa51a3dada79fa60207cc464bed205603c3c74f389f9c9f8d2d14b6135fa38c6bb04a2c1cb49e3c6c5626167');
+  const mul = Math.imul, rol16 = v => (v << 16) | (v >>> 16);
+  const ror = (v, n) => (v >>> n) | (v << (32 - n));
+  const s0 = v => ror(v, 7) ^ ror(v, 18) ^ (v >>> 3), s1 = v => ror(v, 17) ^ ror(v, 19) ^ (v >>> 10);
+  const expand = (w, from) => { for (let i = from; i < 64; i++) w[i] = s1(w[i - 2]) + w[i - 7] + s0(w[i - 15]) + w[i - 16]; };
+  const add = (x, y) => x.map((v, i) => v + y[i]);
+
+  const rounds = (state, w, first = 0) => {
+    let [a, b, c, d, e, f, g, h] = state;
+    for (let i = first; i < 64; i++) {
+      const k = first === 14 && i === 14 ? 0xC9DC06A7 : K[i];
+      const t1 = (h + (ror(e, 6) ^ ror(e, 11) ^ ror(e, 25)) + (g ^ (e & (f ^ g))) + k + w[i]) | 0;
+      const t2 = ((ror(a, 2) ^ ror(a, 13) ^ ror(a, 22)) + ((a & b) | (c & (a | b)))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    return Uint32Array.of(a, b, c, d, e, f, g, h);
+  };
+
+  const digest = data => {
+    const w = new Uint32Array(64);
+    w[14] = (data[0] << 16) | (data[1] << 8) | data[2];
+    w[15] = (data[3] << 24) | (data[4] << 16) | (data[5] << 8) | data[6];
+    for (let i = 16; i < 30; i++) {
+      let v = SCHED[i - 16];
+      if (i - 2 >= 14) v += (i === 16 ? s1(w[14]) ^ 0x000B92C0 : s1(w[i - 2]));
+      if (i - 7 >= 14) v += w[i - 7];
+      if (i - 15 >= 14) v += (i === 29 ? s0(w[14]) ^ 0x059C0B80 : s0(w[i - 15]));
+      w[i] = v;
+    }
+    w[30] = s1(w[28]) + w[23] + s0(w[15]) + w[14] + 0xC9DC06A7 - K[14];
+    expand(w, 31);
+    let state = add(INIT, rounds(MID, w, 14));
+    const total = 57 + data.length, rest = data.length - 7;
+    const pad = new Uint8Array(Math.ceil((rest + 9) / 64) * 64), view = new DataView(pad.buffer);
+    pad.set(data.subarray(7)); pad[rest] = 0x80;
+    view.setUint32(pad.length - 4, total * 8);
+    for (let o = 0; o < pad.length; o += 64) {
+      const b = new Uint32Array(64);
+      for (let i = 0; i < 16; i++) b[i] = view.getUint32(o + i * 4);
+      expand(b, 16);
+      state = add(state, rounds(state, b));
+    }
+    return state;
+  };
+
+  const cs64 = (data, dig) => {
+    const swap = v => ((v >>> 24) | ((v >>> 8) & 0xff00) | ((v << 8) & 0xff0000) | (v << 24)) >>> 0;
+    const ka = swap(dig[0]) | 1, kb = swap(dig[1]) | 1;
+    const f = [mul(ka, 0x82893933), mul(kb, 0x82893933)];
+    const terms = [], offs = [];
+    for (let i = 0; i < COEF.length / 2; i++) { terms.push(mul(COEF[2 * i], f[i % 2])); offs.push(COEF[2 * i + 1]); }
+    const pad = new Uint8Array(Math.ceil((data.length + 1) / 8) * 8); pad.set(data, 1);
+    const view = new DataView(pad.buffer);
+    for (let i = 0; i < pad.length / 4; i++) {
+      const word = view.getUint32(i * 4, true);
+      let t = mul(word, i % 2 ? kb : ka), o = mul(rol16(word), i % 2 ? 0xC31713DB : 0xEF0569FB);
+      if (!i) { t += mul(0xF2F90B1A, f[0]); o += 0x0B1A0000; }
+      terms.push(t | 0); offs.push(o | 0);
+    }
+    let sa = 0, sl = 0, st = 0, acc = 0;
+    for (let i = 0; i < terms.length; i += 2) {
+      const x = terms[i], y = terms[i + 1];
+      let q = mul(rol16((offs[i] + x) | 0), 0x76F50F34);
+      sa = (sa + mul(rol16(q), 0xC3EFEA97) + q) | 0;
+      q = mul(rol16((offs[i + 1] + y) | 0), 0x1881CE3C);
+      sl = (mul(rol16(q), 0x35BD1EC9) + q) | 0;
+      sa = (sa + sl) | 0;
+      st = (mul(st, ka) + x) | 0;
+      for (const m of [0xCF98B111, 0x87085B9F, 0x12CEB96D, 0x257E1D83]) st = mul(rol16(st), m);
+      acc = (acc + st) | 0;
+      let t = (mul(st, kb) + y) | 0;
+      for (const m of [0xA27416F5, 0xD38396FF, 0x7C932B89, 0xBFA49F69]) t = mul(rol16(t), m);
+      st = t; acc = (acc + st) | 0;
+    }
+    return [swap(sl ^ st), swap(sa ^ acc)];
+  };
+
+  const token = (seconds = Date.now() / 1000) => {
+    let t = Math.floor(seconds) + 11644473600;
+    t -= t % 300;
+    const data = new TextEncoder().encode(t + '0000000' + TOKEN), dig = digest(data);
+    const str = a => Array.from(a, v => (v >>> 0).toString(16).padStart(8, '0')).join('').toUpperCase();
+    return str(cs64(data, dig)) + '-' + str(dig);
+  };
+
+  const id = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const size = s => new TextEncoder().encode(esc(s)).length;
+
+  // 服務單次約可處理 4096 bytes,長文依序在換行、句末、逗號、空白處切開
+  const split = (text, limit = 4096) => {
+    const parts = [];
+    let rest = text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, ' ').trim();
+    while (rest) {
+      if (size(rest) <= limit) { parts.push(rest); break; }
+      let bytes = 0, end = 0;
+      for (const ch of rest) { bytes += size(ch); if (bytes > limit) break; end += ch.length; }
+      const head = rest.slice(0, end);
+      for (const re of [/\n/g, /[。！？!?…]+[」』”’）】》]*/g, /[，、；：,;]/g, / /g]) {
+        const last = [...head.matchAll(re)].pop();
+        if (last) { end = last.index + last[0].length; break; }
+      }
+      const part = rest.slice(0, end).trim();
+      if (part) parts.push(part);
+      rest = rest.slice(end).trim();
+    }
+    return parts;
+  };
+
+  const request = (text, o) => new Promise((resolve, reject) => {
+    const ws = new WebSocket(`${URL_BASE}&ConnectionId=${id()}&Sec-MS-GEC=${token()}&Sec-MS-GEC-Version=${VERSION}`);
+    const chunks = [];
+    let opened = false, ended = false, timer;
+    const wait = () => { clearTimeout(timer); timer = setTimeout(() => ws.close(), 60000); };
+    ws.binaryType = 'arraybuffer';
+    wait();
+    ws.onopen = () => {
+      opened = true;
+      const now = new Date().toString().split(' (')[0];
+      ws.send(`X-Timestamp:${now}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n` +
+        '{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}\r\n');
+      ws.send(`X-RequestId:${id()}\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:${now}Z\r\nPath:ssml\r\n\r\n` +
+        `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'><voice name='${o.voice}'>` +
+        `<prosody pitch='${o.pitch}' rate='${o.rate}' volume='${o.volume}'>${esc(text)}</prosody></voice></speak>`);
+    };
+    ws.onmessage = e => {
+      wait();
+      if (typeof e.data === 'string') {
+        if (/Path:turn\.end/.test(e.data)) { ended = true; ws.close(); }
+      } else {
+        // 前 2 bytes 是標頭長度,標頭之後才是 mp3 資料
+        const from = 2 + new DataView(e.data).getUint16(0);
+        if (e.data.byteLength > from) chunks.push(e.data.slice(from));
+      }
+    };
+    ws.onclose = () => {
+      clearTimeout(timer);
+      if (ended && chunks.length) return resolve(chunks);
+      const err = new Error(!opened ? '無法連上語音服務。請確認網路與電腦時間正確；仍然失敗時，可能是服務已改版'
+        : chunks.length ? '連線中斷，語音不完整，請再試一次'
+        : '語音服務沒有回傳音訊。請換一個語音，或稍後再試');
+      err.retry = opened && !chunks.length && !ended;
+      reject(err);
+    };
+  });
+
+  const synthesize = async (text, o) => {
+    const out = [];
+    for (const part of split(text)) {
+      for (let n = 0; ; n++) {
+        try { out.push(...await request(part, o)); break; }
+        catch (err) { if (!err.retry || n >= 2) throw err; }
+        await new Promise(r => setTimeout(r, 1000 * 2 ** n));
+      }
+    }
+    return new Blob(out, {type: 'audio/mpeg'});
+  };
+
+  // 服務只回傳 mp3,選 wav 時在這裡轉成 24 kHz 16-bit
+  const toWav = async blob => {
+    const pcm = (await new OfflineAudioContext(1, 1, 24000).decodeAudioData(await blob.arrayBuffer())).getChannelData(0);
+    const v = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+    const str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    str(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); str(8, 'WAVEfmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 24000, true); v.setUint32(28, 48000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    str(36, 'data'); v.setUint32(40, pcm.length * 2, true);
+    pcm.forEach((x, i) => v.setInt16(44 + i * 2, Math.max(-32768, Math.min(32767, Math.round(x * 32768))), true));
+    return new Blob([v.buffer], {type: 'audio/wav'});
+  };
+
+  return {synthesize, toWav, token, split};
+})();
+</script>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const units = {volume: '%', gain_db: ' dB', rate: '%', pitch: 'Hz'};
+  const pick = name => document.querySelector(`input[name=${name}]:checked`).value;
+  // app:TaiwanTTS.exe;server:由 tts_web.py 提供頁面;direct:用 Edge 直接開啟檔案
+  const app = !!window.ttsApp;
+  const server = !app && location.protocol.startsWith('http');
+  const direct = !app && !server && navigator.userAgent.includes('Edg/');
+  $('offline').hidden = app || server || direct;
+  $('go').disabled = !app && !server && !direct;
+  $('folder').hidden = !app;
+  if (direct) {
+    $('go').textContent = '合成並下載';
+    $('name-label').textContent = '檔名（可留空，自動命名）';
+    $('name').placeholder = '自動以日期時間命名';
+  }
+
+  const showTheme = () => {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    $('theme').textContent = dark ? '切換淺色' : '切換深色';
+    // 讓視窗標題列跟著變色
+    if (app) fetch('/theme?' + (dark ? 'dark' : 'light'), {method: 'POST'});
+  };
+  $('theme').onclick = () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('theme', next); } catch {}
+    showTheme();
+  };
+  showTheme();
+
+  const refresh = () => {
+    for (const k in units) {
+      const v = +$(k).value;
+      $(k).nextElementSibling.textContent = (v < 0 ? '' : '+') + (k === 'gain_db' ? v.toFixed(1) : v) + units[k];
+    }
+    const db = pick('mode') === 'db';
+    $('row-volume').hidden = db;
+    $('row-gain_db').hidden = !db;
+    $('hint').hidden = pick('voice') !== 'zh-TW-YunJheNeural';
+  };
+  $('gui').addEventListener('input', refresh);
+  $('reset').onclick = () => { for (const k in units) $(k).value = 0; refresh(); };
+  refresh();
+
+  const say = (text, bad) => { $('msg').textContent = text; $('msg').classList.toggle('bad', !!bad); };
+  const addResult = (name, blob) => {
+    const url = URL.createObjectURL(blob);
+    const li = document.createElement('li'), label = document.createElement('span');
+    const audio = document.createElement('audio'), a = document.createElement('a');
+    label.textContent = name;
+    audio.controls = true; audio.src = url; audio.setAttribute('aria-label', '試聽 ' + name);
+    a.href = url; a.download = name; a.textContent = '下載';
+    a.hidden = app;
+    li.append(label, audio, a);
+    $('list').prepend(li);
+    $('results').hidden = false;
+    return a;
+  };
+  const viaServer = async body => {
+    let res;
+    try {
+      res = await fetch('/api/tts', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    } catch { throw new Error('連不到本機伺服器，請確認 tts_web.py 還在執行'); }
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    const file = await fetch('/output/' + encodeURIComponent(data.name));
+    if (!file.ok) throw new Error('已存檔，但無法載入試聽');
+    addResult(data.name, await file.blob());
+    return '完成，已存到 output/' + data.name;
+  };
+  const local = async body => {
+    if (!body.text.trim()) throw new Error('請先輸入要唸的文字');
+    if (/[\\/:*?"<>|]/.test(body.name)) throw new Error('檔名不可包含 \\ / : * ? " < > |');
+    // dB 換算成服務端的百分比音量,mp3 與 wav 就能共用
+    const volume = body.volume_mode === 'db' ? ((10 ** (body.gain_db / 20) - 1) * 100).toFixed(2) : body.volume;
+    const sign = v => (v < 0 ? '' : '+') + v;
+    const mp3 = await edgeTTS.synthesize(body.text, {voice: body.voice, volume: sign(volume) + '%', rate: sign(body.rate) + '%', pitch: sign(body.pitch) + 'Hz'});
+    return {blob: body.format === 'wav' ? await edgeTTS.toWav(mp3) : mp3, stem: body.name.trim().replace(/\.(mp3|wav)$/i, ''), ext: '.' + body.format};
+  };
+  const viaApp = async body => {
+    const {blob, stem, ext} = await local(body);
+    const res = await fetch('/save?' + encodeURIComponent(stem + ext), {method: 'POST', body: blob});
+    const reply = await res.text();
+    if (!res.ok) throw new Error(reply);
+    addResult(reply, blob);
+    return '完成，已存到 output\\' + reply;
+  };
+  const viaEdge = async body => {
+    const {blob, stem, ext} = await local(body);
+    const d = new Date(), two = n => String(n).padStart(2, '0');
+    const auto = `tts_${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
+    const name = (stem || auto) + ext;
+    addResult(name, blob).click();
+    return '完成，已下載 ' + name;
+  };
+  $('folder').onclick = async () => {
+    const res = await fetch('/open-folder', {method: 'POST'});
+    if (!res.ok) say(await res.text(), true);
+  };
+  $('gui').onsubmit = async e => {
+    e.preventDefault();
+    if ($('go').disabled) return;
+    $('go').disabled = true;
+    say($('text').value.length > 300 ? '合成中…文字較長，可能需要一分鐘以上' : '合成中…');
+    try {
+      const body = {text: $('text').value, name: $('name').value, voice: pick('voice'), volume_mode: pick('mode'), format: pick('format')};
+      for (const k in units) body[k] = +$(k).value;
+      const done = await (app ? viaApp : direct ? viaEdge : viaServer)(body);
+      $('name').value = '';
+      say(done);
+    } catch (err) { say(err.message, true); }
+    $('go').disabled = false;
+  };
+}
+</script>
+</body>
+</html>

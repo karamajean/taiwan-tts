@@ -16,3 +16,7 @@ env/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Rust 建置產物
+rust/target/
+dist/
