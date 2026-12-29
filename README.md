@@ -49,6 +49,12 @@ cargo build --release
 | 合成失敗 / 逾時 | 多半是無外網；若持續失敗，可能是服務改版，請對照新版 edge-tts 的 `constants.py` 與 `drm.py` 更新 `rust/src/tts.rs`，再重新編譯 |
 | 雲哲語音沒有回傳音訊 | 服務端不穩定（2026-12-28 實測），稍後再試或換其他語音 |
 
+> **聲明**：本專案不是微軟的官方工具，也未獲微軟認可。它以模擬 Edge 瀏覽器的方式使用線上語音服務，並非公開的正式 API，隨時可能失效。建議僅作個人用途，使用前請自行確認是否符合微軟的服務條款。
+
+## 授權
+
+Copyright (c) 2026 karamajean。本專案以 LGPLv3 授權，條款見 [`LICENSE`](LICENSE)，其引用的 GPLv3 全文見 [`COPYING`](COPYING)。
+
 ## 第三方授權
 
 `rust/src/tts.rs` 中連線微軟語音服務的程式碼移植自 [edge-tts](https://github.com/rany2/edge-tts) 7.4.3，以 LGPLv3 授權，並編譯進 `TaiwanTTS.exe`。條款全文見 [`licenses/edge-tts/`](licenses/edge-tts/)，散布 exe 時請一併附上。

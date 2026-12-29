@@ -4,6 +4,7 @@ output/
 *.wav
 
 # 編輯器 / 系統
+.codegraph/
 .vscode/
 .idea/
 .DS_Store
