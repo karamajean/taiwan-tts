@@ -1,4 +1,4 @@
-# Edge TTS — 台灣女聲文字轉語音
+# TaiwanTTS — 台灣語音合成
 
 使用微軟 Edge 線上語音服務（[edge-tts](https://github.com/rany2/edge-tts)）做文字轉語音（TTS），預設台灣女聲 `zh-TW-HsiaoChenNeural`，並提供兩種音量控制機制。
 
