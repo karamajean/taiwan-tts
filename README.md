@@ -6,6 +6,8 @@
 
 點兩下 `start_rust.bat` 就會開啟視窗，合成、試聽、存檔都在裡面完成。
 
+![TaiwanTTS 主畫面](docs/screenshot.png)
+
 - `dist/TaiwanTTS.exe` 不存在時（例如剛 clone），`start_rust.bat` 會先自動編譯，約需 1～2 分鐘
 - 可選 `.mp3` 或 `.wav`，並調整語音、音量（百分比或 dB）、語速與音調
 - 檔案存在 exe 旁的 `output/`；檔名留空會自動編號，同名檔案不會被覆蓋
