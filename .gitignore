@@ -3,14 +3,6 @@ output/
 *.mp3
 *.wav
 
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-.venv/
-venv/
-env/
-
 # 編輯器 / 系統
 .vscode/
 .idea/

@@ -308,12 +308,11 @@ const edgeTTS = (() => {
   const $ = id => document.getElementById(id);
   const units = {volume: '%', gain_db: ' dB', rate: '%', pitch: 'Hz'};
   const pick = name => document.querySelector(`input[name=${name}]:checked`).value;
-  // app:TaiwanTTS.exe;server:由 tts_web.py 提供頁面;direct:用 Edge 直接開啟檔案
+  // app:TaiwanTTS.exe;direct:用 Edge 直接開啟檔案
   const app = !!window.ttsApp;
-  const server = !app && location.protocol.startsWith('http');
-  const direct = !app && !server && navigator.userAgent.includes('Edg/');
-  $('offline').hidden = app || server || direct;
-  $('go').disabled = !app && !server && !direct;
+  const direct = !app && navigator.userAgent.includes('Edg/');
+  $('offline').hidden = app || direct;
+  $('go').disabled = !app && !direct;
   $('folder').hidden = !app;
   if (direct) {
     $('go').textContent = '合成並下載';
@@ -363,18 +362,6 @@ const edgeTTS = (() => {
     $('results').hidden = false;
     return a;
   };
-  const viaServer = async body => {
-    let res;
-    try {
-      res = await fetch('/api/tts', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-    } catch { throw new Error('連不到本機伺服器，請確認 tts_web.py 還在執行'); }
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error);
-    const file = await fetch('/output/' + encodeURIComponent(data.name));
-    if (!file.ok) throw new Error('已存檔，但無法載入試聽');
-    addResult(data.name, await file.blob());
-    return '完成，已存到 output/' + data.name;
-  };
   const local = async body => {
     if (!body.text.trim()) throw new Error('請先輸入要唸的文字');
     if (/[\\/:*?"<>|]/.test(body.name)) throw new Error('檔名不可包含 \\ / : * ? " < > |');
@@ -412,7 +399,7 @@ const edgeTTS = (() => {
     try {
       const body = {text: $('text').value, name: $('name').value, voice: pick('voice'), volume_mode: pick('mode'), format: pick('format')};
       for (const k in units) body[k] = +$(k).value;
-      const done = await (app ? viaApp : direct ? viaEdge : viaServer)(body);
+      const done = await (app ? viaApp : viaEdge)(body);
       $('name').value = '';
       say(done);
     } catch (err) { say(err.message, true); }
