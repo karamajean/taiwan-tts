@@ -2,6 +2,7 @@
 name = "taiwan-tts"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.94"
 publish = false
 
 [[bin]]
@@ -9,9 +10,10 @@ name = "TaiwanTTS"
 path = "src/main.rs"
 
 [dependencies]
-percent-encoding = "2"
-tao = "0.35"
-wry = "0.55"
+eframe = "0.35.0"
+getrandom = "0.4.4"
+rodio = "0.23.0"
+tungstenite = { version = "0.30.0", features = ["native-tls"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

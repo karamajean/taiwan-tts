@@ -13,7 +13,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo Building TaiwanTTS.exe, the first build takes about 1-2 minutes...
+echo Building TaiwanTTS.exe, the first build takes about 3 minutes...
 pushd rust
 cargo build --release
 if errorlevel 1 goto failed
